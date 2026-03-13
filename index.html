@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
+    
+    <style id="dynamic-styles">
+        /* Style dasar tetap, karakter & warna diatur via JavaScript di bawah */
+        body { margin: 0; overflow: hidden; font-family: 'Quicksand', sans-serif; }
+        #overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; justify-content: center; align-items: center;
+            z-index: 10000; transition: opacity 0.8s ease;
+        }
+        #stage { position: relative; width: 340px; height: 450px; display: flex; justify-content: center; align-items: center; }
+
+        /* --- CONTAINER KARAKTER --- */
+        #doll {
+            width: 90px; height: 90px; border-radius: 50% 50% 45% 45%; 
+            position: absolute; top: -55px; z-index: 15; box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+            animation: float 3s infinite ease-in-out; display: none; border: 3px solid #fff;
+        }
+        .step-2 #doll { display: block; }
+
+        /* Bagian Wajah (Umum) */
+        .eye { width: 8px; height: 8px; background: #333; border-radius: 50%; position: absolute; top: 40px; animation: blink 4s infinite; }
+        .eye.left { left: 25px; } .eye.right { right: 25px; }
+        .mouth { width: 10px; height: 5px; border: 2px solid #333; border-radius: 0 0 10px 10px; border-top: 0; position: absolute; top: 55px; left: 38px; }
+        
+        /* Bagian Khusus Karakter (Akan diisi via JS) */
+        .ear { position: absolute; background: inherit; border: 3px solid #fff; z-index: -1; }
+        .snout { width: 25px; height: 20px; background: #e0ac69; border-radius: 50%; position: absolute; top: 45px; left: 31px; z-index: 1; display: none; }
+        
+        /* --- HIJAB & KOPYAH ELEMENTS (Murni CSS) --- */
+        #char-hijab { display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+        /* Kerudung Utama */
+        #char-hijab-main {
+            width: 100px; height: 110px; background: #fff; 
+            border-radius: 50% 50% 20px 20px; position: absolute; top: -10px; left: -8px;
+            z-index: -2; border: 3px solid #ddd;
+        }
+        /* Lipatan Depan */
+        #char-hijab-fold {
+            width: 100px; height: 30px; background: #fff;
+            border-radius: 50% 50% 0 0; position: absolute; top: -10px; left: -8px;
+            border-bottom: 2px solid #eee;
+        }
+
+        #char-kopyah { display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+        /* Kopyah Utama */
+        #char-kopyah-main {
+            width: 90px; height: 35px; background: #2c3e50; 
+            border-radius: 5px 5px 0 0; position: absolute; top: -30px; left: -3px;
+            z-index: -1; border: 3px solid #fff; box-shadow: 0 5px 10px rgba(0,0,0,0.3);
+        }
+        /* Tekstur Garis Kopyah */
+        #char-kopyah-stripe {
+            width: 100%; height: 2px; background: rgba(255,255,255,0.1); 
+            position: absolute; top: 15px;
+        }
+
+        /* --- AMPLOP --- */
+        #envelope {
+            width: 300px; height: 180px; position: absolute; 
+            border-radius: 0 0 25px 25px; z-index: 5; transition: all 0.6s ease 1s;
+            box-shadow: 0 15px 40px rgba(0,0,0,0.2); border: 2px solid #fff;
+        }
+        #flap {
+            position: absolute; top: 135px; width: 0; height: 0;
+            border-left: 150px solid transparent; border-right: 150px solid transparent;
+            z-index: 10; transform-origin: top; transition: transform 0.7s ease;
+        }
+
+        /* --- KARTU --- */
+        #card-container { width: 280px; height: 240px; position: absolute; z-index: 4; transition: all 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275); opacity: 0; }
+        .message-slide {
+            width: 100%; height: 100%; background: #fffdf5; border-radius: 20px; position: absolute;
+            padding: 30px 20px; box-sizing: border-box; text-align: center;
+            display: none; flex-direction: column; justify-content: center; align-items: center;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.05); border: 3px solid rgba(0,0,0,0.1);
+        }
+        .message-slide.active { display: flex; animation: popIn 0.5s forwards; }
+
+        .title-text { font-family: 'Fredoka One', cursive; font-size: 24px; margin-bottom: 8px; }
+        .body-text { font-size: 15px; font-weight: 500; line-height: 1.4; }
+        .btn-next, .btn-oke {
+            margin-top: 20px; padding: 12px 35px; color: white; border: none; 
+            border-radius: 50px; font-family: 'Quicksand', sans-serif; font-weight: 700; cursor: pointer; transition: 0.2s;
+        }
+        .btn-next:active, .btn-oke:active { transform: scale(0.95); }
+
+        /* --- ANIMASI KEYFRAMES --- */
+        @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-12px); } }
+        @keyframes blink { 0%, 90%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0); } }
+        @keyframes popIn { from { transform: scale(0.85) translateY(40px); opacity: 0; } to { transform: scale(1) translateY(0); opacity: 1; } }
+        
+        /* LOGIKA STEP OPEN */
+        .step-1 #flap { transform: rotateX(180deg); z-index: 2; }
+        .step-2 #card-container { transform: translateY(-60px); opacity: 1; z-index: 12; }
+        .step-3 #envelope, .step-3 #flap { opacity: 0; pointer-events: none; }
+
+        /* TUTORIAL SCAN */
+        #tutorial-ui {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            display: none; z-index: 20000;
+            flex-direction: column; justify-content: center; align-items: center;
+        }
+        .mindar-ui-scanning { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div id="overlay">
+        <div id="stage">
+            <div id="doll">
+                <div class="eye left"></div>
+                <div class="eye right"></div>
+                
+                <div id="ear-l" class="ear"></div>
+                <div id="ear-r" class="ear"></div>
+                <div id="char-snout" class="snout"></div>
+
+                <div id="char-hijab">
+                    <div id="char-hijab-main"></div>
+                    <div id="char-hijab-fold"></div>
+                </div>
+
+                <div id="char-kopyah">
+                    <div id="char-kopyah-main">
+                        <div id="char-kopyah-stripe"></div>
+                    </div>
+                </div>
+
+                <div class="mouth"></div>
+            </div>
+
+            <div id="flap"></div>
+            <div id="envelope" onclick="openEnvelope()"></div>
+            
+            <div id="card-container">
+                <div class="message-slide active" id="slide1">
+                    <p class="title-text" id="t1"></p><p class="body-text" id="b1"></p>
+                    <button class="btn-next next-btn-style" onclick="nextSlide(2)">BACA</button>
+                </div>
+                <div class="message-slide" id="slide2">
+                    <p class="title-text" id="t2"></p><p class="body-text" id="b2"></p>
+                    <button class="btn-next next-btn-style" onclick="nextSlide(3)">GIMANA CARANYA?</button>
+                </div>
+                <div class="message-slide" id="slide3">
+                    <p class="title-text" id="t3"></p><p class="body-text" id="b3"></p>
+                    <button class="btn-next next-btn-style" onclick="startAR()">MULAI ✨</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="tutorial-ui">
+        <div id="scan-box" style="width: 70px; height: 110px; border: 4px dashed white; border-radius: 15px; animation: float 2s infinite;"></div>
+        <p style="margin-top: 20px; font-weight: 700; color: white; font-size: 18px;">Arahkan ke Foto Kamu</p>
+        <button class="btn-oke" id="oke-btn-style" onclick="closeTutorial()">OKE, SIAP!</button>
+    </div>
+
+    <a-scene mindar-image="imageTargetSrc: ./targets.mind; autoStart: false; uiScanning: no;" vr-mode-ui="enabled: false">
+        <a-assets>
+            <video id="kadoVideo" src="./video.mp4" loop="true" crossorigin="anonymous" playsinline webkit-playsinline></video>
+        </a-assets>
+        <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+        <a-entity mindar-image-target="targetIndex: 0" id="targetEntity">
+            <a-video id="videoDisplay" src="#kadoVideo"></a-video>
+        </a-entity>
+    </a-scene>
+
+    <script>
+        /* ==========================================================
+           1. KONFIGURASI FLEKSIBEL (UBAH DISINI)
+           ========================================================== */
+        const config = {
+            // JENIS BONEKA: 'bawaan', 'kucing', 'beruang', 'kelinci', 'hijab', 'kopyah'
+            dollType: 'hijab', 
+
+            // Warna-warna (Sesuaikan tema)
+            colorBg: "#f5f5dc",        // Background utama
+            colorEnvelope: "#a3b18a",  // Badan amplop
+            colorFlap: "#588157",      // Tutup amplop
+            colorBtn: "#3a5a40",       // Warna tombol
+            colorText: "#3a5a40",      // Warna judul teks
+            colorDoll: "#d4e09b",      // Warna boneka/kuli (untuk kopyah)
+
+            // Pesan Slide
+            pesan: {
+                s1: { t: "Halo!", b: "Ada kiriman spesial buat nemenin hari kamu nih." },
+                s2: { t: "Ssst...", b: "Foto yang kamu pegang itu bisa 'hidup' lho!" },
+                s3: { t: "Siap Ya?", b: "Klik tombol di bawah, terus arahin kamera ke fotonya." }
+            }
+        };
+
+        /* ==========================================================
+           2. PENGATURAN SUARA & ANGKA SAKTI
+           ========================================================== */
+        const lebarFinal = 0.98;
+        const tinggiFinal = 0.70;
+        const posisiY = 0;
+
+        const sfxPaper = new Audio('https://www.soundjay.com/misc/sounds/paper-rip-1.mp3'); 
+        const sfxClick = new Audio('https://assets.mixkit.co/active_storage/sfx/2568/2568-preview.mp3');
+        const sfxMagic = new Audio('https://assets.mixkit.co/active_storage/sfx/1435/1435-preview.mp3');
+
+        /* ==========================================================
+           LOGIKA OTOMATIS (JANGAN DIUBAH)
+           ========================================================== */
+        function applyConfig() {
+            // Apply Warna
+            document.body.style.backgroundColor = config.colorBg;
+            document.getElementById('overlay').style.background = `radial-gradient(circle, #fff 0%, ${config.colorBg} 100%)`;
+            document.getElementById('envelope').style.backgroundColor = config.colorEnvelope;
+            document.getElementById('flap').style.borderTopColor = config.colorFlap;
+            document.getElementById('doll').style.backgroundColor = config.colorDoll;
+            document.getElementById('tutorial-ui').style.backgroundColor = config.colorEnvelope;
+            
+            document.querySelectorAll('.title-text').forEach(el => el.style.color = config.colorText);
+            document.querySelectorAll('.next-btn-style').forEach(el => el.style.backgroundColor = config.colorBtn);
+            document.getElementById('oke-btn-style').style.backgroundColor = config.colorBtn;
+
+            // Apply Pesan
+            document.getElementById('t1').innerText = config.pesan.s1.t;
+            document.getElementById('b1').innerText = config.pesan.s1.b;
+            document.getElementById('t2').innerText = config.pesan.s2.t;
+            document.getElementById('b2').innerText = config.pesan.s2.b;
+            document.getElementById('t3').innerText = config.pesan.s3.t;
+            document.getElementById('b3').innerText = config.pesan.s3.b;
+
+            // Set AR
+            const vDisplay = document.querySelector('#videoDisplay');
+            vDisplay.setAttribute('width', lebarFinal);
+            vDisplay.setAttribute('height', tinggiFinal);
+            vDisplay.setAttribute('position', `0 ${posisiY} 0`);
+
+            // Apply Karakter Boneka
+            const doll = document.getElementById('doll');
+            const earL = document.getElementById('ear-l');
+            const earR = document.getElementById('ear-r');
+            const snout = document.getElementById('char-snout');
+            const hijab = document.getElementById('char-hijab');
+            const kopyah = document.getElementById('char-kopyah');
+
+            // Reset kuping & elemen
+            doll.style.borderRadius = '50% 50% 45% 45%'; // Reset default
+            earL.style.cssText = ''; earR.style.cssText = ''; earL.className = 'ear'; earR.className = 'ear';
+            snout.style.display = 'none'; hijab.style.display = 'none'; kopyah.style.display = 'none';
+
+            if (config.dollType === 'kucing') {
+                earL.style.cssText = 'width: 25px; height: 25px; top: -15px; left: 10px; border-radius: 5px 20px 0 0; transform: rotate(-15deg);';
+                earR.style.cssText = 'width: 25px; height: 25px; top: -15px; right: 10px; border-radius: 20px 5px 0 0; transform: rotate(15deg);';
+            } 
+            else if (config.dollType === 'beruang') {
+                earL.style.cssText = 'width: 30px; height: 30px; top: -20px; left: 5px; border-radius: 50%;';
+                earR.style.cssText = 'width: 30px; height: 30px; top: -20px; right: 5px; border-radius: 50%;';
+                snout.style.display = 'block';
+            }
+            else if (config.dollType === 'kelinci') {
+                earL.style.cssText = 'width: 20px; height: 60px; top: -50px; left: 15px; border-radius: 10px 10px 0 0;';
+                earR.style.cssText = 'width: 20px; height: 60px; top: -50px; right: 15px; border-radius: 10px 10px 0 0;';
+            }
+            else if (config.dollType === 'hijab') {
+                hijab.style.display = 'block';
+                // Ubah sedikit warna kerudung agar beda dari kuli/boneka jika perlu
+                document.getElementById('char-main').style.backgroundColor = '#ecf0f1'; // Warna Hijab Off-White
+            }
+            else if (config.dollType === 'kopyah') {
+                kopyah.style.display = 'block';
+                doll.style.borderRadius = '20px 20px 45% 45%'; // Kepala lebih kotak dikit
+            }
+            // 'bawaan' tidak menambah elemen apa-apa
+        }
+
+        applyConfig();
+
+        const stage = document.getElementById('stage');
+        const overlay = document.getElementById('overlay');
+        const tutorial = document.getElementById('tutorial-ui');
+        const sceneEl = document.querySelector('a-scene');
+
+        function openEnvelope() {
+            sfxPaper.play();
+            stage.classList.add('step-1');
+            setTimeout(() => { stage.classList.add('step-2'); }, 600);
+            setTimeout(() => { stage.classList.add('step-3'); }, 1800);
+        }
+
+        function nextSlide(n) {
+            sfxClick.currentTime = 0; sfxClick.play();
+            document.querySelectorAll('.message-slide').forEach(s => s.classList.remove('active'));
+            document.getElementById('slide' + n).classList.add('active');
+        }
+
+        function startAR() {
+            sfxMagic.play();
+            tutorial.style.display = 'flex';
+        }
+
+        function closeTutorial() {
+            sfxClick.play();
+            overlay.style.opacity = '0';
+            setTimeout(() => {
+                overlay.style.display = 'none';
+                tutorial.style.display = 'none';
+                sceneEl.systems["mindar-image-system"].start();
+                const video = document.getElementById('kadoVideo');
+                video.play().then(() => { video.pause(); });
+            }, 500);
+        }
+
+        const targetEntity = document.querySelector('#targetEntity');
+        targetEntity.addEventListener("targetFound", () => { document.getElementById('kadoVideo').play(); });
+        targetEntity.addEventListener("targetLost", () => { document.getElementById('kadoVideo').pause(); });
+    </script>
+</body>
+</html>
